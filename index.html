@@ -828,8 +828,15 @@ function loadReport(key) {
       '<div class="card"><b>🔝 อะไหล่ที่ใช้เงินมากสุด</b>' + (r.topParts.length ? r.topParts.map(function (x, i) {
         return row(x, i, fmt(Math.round(x.amt)), '× ' + fmt(x.q) + ' ' + esc(x.un)); }).join('') : '<div class="empty">ยังไม่มีข้อมูล</div>') + '</div>' +
       (r.inLines ? '<div class="card"><b>🏪 รับเข้าตามร้าน (บาท)</b>' + bars(r.byVendor) + '</div>' : '') +
-      (r.cntLines ? '<div class="card"><b>📋 ผลนับสต๊อก — ส่วนต่าง ' + fmt(r.cntVal) + ' บาท</b>' + (r.diffs.length ? r.diffs.map(function (x) {
-        return row(x, null, (x.v > 0 ? '+' : '') + fmt(x.v), (x.d < 0 ? '▼ ขาด ' + fmt(-x.d) : '▲ เกิน ' + fmt(x.d)) + ' ' + esc(x.un)); }).join('') : '<div class="empty">✔ นับตรงทุกรายการ</div>') + '</div>' : '') +
+      '<div class="card"><b>📋 สรุปนับสต๊อก</b>' +
+        '<div class="mut" style="margin:6px 0 4px">ความคืบหน้าทั้งหมด: นับแล้ว <b>' + fmt(r.counted) + '</b> / ' + fmt(r.allItems) + ' รายการ (' + Math.round(r.counted / Math.max(1, r.allItems) * 100) + '%) · ยังไม่นับ ' + fmt(r.notCounted) + '</div>' +
+        '<div style="height:12px;background:#EEF0F2;border-radius:6px;overflow:hidden"><i style="display:block;height:100%;width:' + Math.round(r.counted / Math.max(1, r.allItems) * 100) + '%;background:var(--g)"></i></div>' +
+        '<div style="margin-top:10px">ช่วงนี้นับ <b>' + r.cntLines + '</b> รายการ · ✔ ตรง ' + (r.cntLines - r.cntShort - r.cntOver) + ' · ▼ ขาด ' + r.cntShort + ' · ▲ เกิน ' + r.cntOver +
+        (r.cntLines ? ' · ส่วนต่างรวม <b>' + fmt(r.cntVal) + '</b> บาท' : '') + '</div>' +
+        (r.diffs.length ? r.diffs.map(function (x) {
+          return row(x, null, (x.v > 0 ? '+' : '') + fmt(x.v), (x.d < 0 ? '▼ ขาด ' + fmt(-x.d) : '▲ เกิน ' + fmt(x.d)) + ' ' + esc(x.un)); }).join('')
+          : (r.cntLines ? '<div class="empty">✔ นับตรงทุกรายการ</div>' : '<div class="empty">ไม่มีการนับในช่วงนี้ — ลองเลือกช่วงอื่น เช่น เดือนนี้</div>')) +
+        '<div class="mut" style="margin-top:6px">ดูรายการที่ยังไม่นับ: แท็บ 📦 สต๊อก › ตัวกรอง "ยังไม่นับ"</div></div>' +
       '<div class="card"><b>🐢 ของค้างสต๊อก (ไม่ได้เบิกเกิน 6 เดือน) ' + r.slowCount + ' รายการ · ' + fmt(r.slowValue) + ' บาท</b>' + (r.slow.length ? r.slow.map(function (x) {
         return row(x, null, fmt(x.value), 'เหลือ ' + fmt(x.b) + ' ' + esc(x.un)); }).join('') : '<div class="empty">ไม่มี</div>') + '</div>';
   }).withFailureHandler(function (er) { $('moreBody').innerHTML = '<div class="card"><div class="empty">โหลดไม่สำเร็จ: ' + esc(er.message) + '</div></div>'; }).getReport(rng);
