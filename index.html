@@ -732,6 +732,7 @@ $('filePhoto').onchange = function (e) {
 $('paneMore').onclick = function (e) {
   var b = e.target.closest('[data-more]');
   if (b) { if (b.dataset.more === 'REORDER') loadReorder(); else loadReport('month'); return; }
+  var pr = e.target.closest('[data-print]'); if (pr) { printSheet(pr.dataset.print); return; }
   var m = e.target.closest('[data-rng]'); if (m) { loadReport(m.dataset.rng); return; }
   if (e.target.closest('#btnRngGo')) { loadReport('custom'); return; }
   if (e.target.closest('#btnSendSum')) {
@@ -753,7 +754,7 @@ function loadReorder() {
     var total = list.reduce(function (s, x) { return s + x.suggest * x.price; }, 0);
     $('moreBody').innerHTML = '<div class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div><b>🛒 ต้องสั่งซื้อ ' + list.length + ' รายการ</b>' +
       '<div class="mut">ประมาณ ' + fmt(Math.round(total)) + ' บาท · แนะนำสั่งให้ได้ 2 เท่าของขั้นต่ำ</div></div>' +
-      (list.length ? '<button class="btn sbtn" id="btnSendReorder">📨 ส่งเข้า Telegram</button>' : '') + '</div>' +
+      (list.length ? '<span><button class="btn alt sbtn" data-print="po">🖨 พิมพ์ใบขอซื้อ</button> <button class="btn sbtn" id="btnSendReorder">📨 ส่งเข้า Telegram</button></span>' : '') + '</div>' +
       (list.length ? list.map(function (x) {
         return '<div class="line"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><span class="code">' + x.c + '</span> <b>' + esc(x.n) + '</b>' +
           '<div class="mut">เหลือ ' + fmt(x.b) + ' / ขั้นต่ำ ' + fmt(x.mn) + ' ' + esc(x.un) + ' · ใช้ ~' + fmt(x.monthly) + '/เดือน</div>' +
@@ -792,6 +793,74 @@ function rangeOf(key) {
   }
   return R ? { from: R[0].getTime(), to: R[1].getTime(), label: R[2] } : null;
 }
+/* ---------- 🖨 ใบสรุป / ใบขอซื้อ (พิมพ์หรือบันทึกเป็น PDF) ---------- */
+function printSheet(kind) {
+  var w = window.open('', '_blank');
+  if (!w) { toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ — กดอนุญาตป๊อปอัพแล้วลองใหม่', true); return; }
+  w.document.write('<p style="font-family:sans-serif;padding:20px">กำลังเตรียมใบ…</p>');
+  var rng = LAST_RNG || rangeOf('month'), got = {}, need = kind === 'po' ? 1 : 2;
+  var fail = function (er) { w.document.body.innerHTML = '<p style="font-family:sans-serif;padding:20px;color:#C00000">โหลดข้อมูลไม่สำเร็จ: ' + esc(er.message) + '</p>'; };
+  var done = function () { if (Object.keys(got).length === need) renderPrint(w, kind, got.rep, got.po, rng); };
+  google.script.run.withSuccessHandler(function (l) { got.po = l; done(); }).withFailureHandler(fail).getReorder();
+  if (kind !== 'po') google.script.run.withSuccessHandler(function (r) { got.rep = r; done(); }).withFailureHandler(fail).getReport(rng);
+}
+function renderPrint(w, kind, r, po, rng) {
+  var now = new Date(), th = function (d) { return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + (d.getFullYear() + 543); };
+  var money = function (v) { return fmt(Math.round(Number(v) || 0)); };
+  var urgent = po.filter(function (x) { return x.b <= 0; }), soon = po.filter(function (x) { return x.b > 0; });
+  var poTotal = po.reduce(function (s, x) { return s + x.suggest * x.price; }, 0);
+  var poRows = function (list, start) {
+    return list.map(function (x, i) {
+      return '<tr><td class="c">' + (start + i + 1) + '</td><td>' + esc(x.c) + '</td><td>' + esc(x.n) + '</td><td class="n">' + fmt(x.b) + '</td><td class="n">' + fmt(x.mn) +
+        '</td><td class="n">' + fmt(x.monthly) + '</td><td class="n"><b>' + fmt(x.suggest) + '</b></td><td>' + esc(x.un) + '</td><td class="n">' + money(x.price) +
+        '</td><td class="n">' + money(x.suggest * x.price) + '</td><td>' + esc(x.vendor || '-') + '</td><td class="c">☐</td></tr>';
+    }).join('');
+  };
+  var poTable = po.length ? '<table><thead><tr><th>#</th><th>รหัส</th><th>รายการ</th><th>คงเหลือ</th><th>ขั้นต่ำ</th><th>ใช้/เดือน</th><th>ควรสั่ง</th><th>หน่วย</th><th>ราคา/หน่วย</th><th>รวม (บาท)</th><th>ร้านล่าสุด</th><th>อนุมัติ</th></tr></thead><tbody>' +
+      (urgent.length ? '<tr class="grp"><td colspan="12">🔴 ด่วน — ของหมดหรือติดลบ (' + urgent.length + ' รายการ)</td></tr>' + poRows(urgent, 0) : '') +
+      (soon.length ? '<tr class="grp"><td colspan="12">🟡 ต่ำกว่าขั้นต่ำ (' + soon.length + ' รายการ)</td></tr>' + poRows(soon, urgent.length) : '') +
+      '<tr class="tot"><td colspan="9" class="n">รวมประมาณการ</td><td class="n">' + money(poTotal) + '</td><td colspan="2"></td></tr></tbody></table>'
+    : '<p class="ok">✅ ไม่มีรายการที่ต่ำกว่าขั้นต่ำ</p>';
+  var kpi = '', count = '', mach = '';
+  if (r) {
+    kpi = '<table class="kpi"><tr><td>📤 เบิกออก<b>' + money(r.total) + ' บาท</b>' + r.lines + ' รายการ</td><td>📥 รับเข้า<b>' + money(r.inAmt) + ' บาท</b>' + r.inLines + ' รายการ</td>' +
+      '<td>💰 มูลค่าสต๊อก<b>' + money(r.stockValue) + ' บาท</b>(ที่นับแล้ว)</td><td>⚠️ ต้องสั่งซื้อ<b>' + po.length + ' รายการ</b>≈ ' + money(poTotal) + ' บาท</td></tr></table>';
+    var pct = Math.round(r.counted / Math.max(1, r.allItems) * 100);
+    count = '<h2>2. สรุปนับสต๊อก</h2><p>ความคืบหน้า: นับแล้ว <b>' + fmt(r.counted) + ' / ' + fmt(r.allItems) + '</b> รายการ (' + pct + '%) · ยังไม่นับ ' + fmt(r.notCounted) +
+      ' &nbsp;|&nbsp; ช่วงนี้นับ <b>' + r.cntLines + '</b> รายการ · ตรง ' + (r.cntLines - r.cntShort - r.cntOver) + ' · ขาด ' + r.cntShort + ' · เกิน ' + r.cntOver +
+      ' · ส่วนต่างรวม <b>' + money(r.cntVal) + '</b> บาท</p>' +
+      (r.diffs.length ? '<table><thead><tr><th>รหัส</th><th>รายการ</th><th>ผลต่าง</th><th>มูลค่า (บาท)</th></tr></thead><tbody>' + r.diffs.map(function (x) {
+        return '<tr><td>' + esc(x.c) + '</td><td>' + esc(x.n) + '</td><td class="n">' + (x.d > 0 ? '+' : '') + fmt(x.d) + ' ' + esc(x.un) + '</td><td class="n">' + money(x.v) + '</td></tr>';
+      }).join('') + '</tbody></table>' : '');
+    mach = '<h2>3. ค่าอะไหล่ที่เบิก</h2><div class="two"><table><thead><tr><th>ตามเครื่อง</th><th>บาท</th></tr></thead><tbody>' +
+      (r.byMachine.map(function (x) { return '<tr><td>' + esc(x.k) + '</td><td class="n">' + money(x.v) + '</td></tr>'; }).join('') || '<tr><td colspan="2">-</td></tr>') +
+      '</tbody></table><table><thead><tr><th>อะไหล่ที่ใช้เงินมากสุด</th><th>บาท</th></tr></thead><tbody>' +
+      (r.topParts.map(function (x) { return '<tr><td>' + esc(x.n) + ' ×' + fmt(x.q) + '</td><td class="n">' + money(x.amt) + '</td></tr>'; }).join('') || '<tr><td colspan="2">-</td></tr>') +
+      '</tbody></table></div>';
+  }
+  var title = kind === 'po' ? 'ใบขอซื้ออะไหล่' : 'ใบสรุปคลังอะไหล่';
+  var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + title + ' ' + th(now) + '</title>' +
+    '<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">' +
+    '<style>@page{size:A4;margin:12mm}body{font-family:Sarabun,sans-serif;font-size:12.5px;color:#111;margin:0;padding:14px}' +
+    'h1{font-size:19px;margin:0}h2{font-size:15px;margin:16px 0 6px;color:#1F6E43;border-bottom:2px solid #1F6E43;padding-bottom:2px}' +
+    '.head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid #999;padding-bottom:6px}' +
+    'table{width:100%;border-collapse:collapse;margin-top:4px}th,td{border:1px solid #bbb;padding:3px 5px;vertical-align:top}th{background:#E8F3EC;font-weight:700}' +
+    '.n{text-align:right;white-space:nowrap}.c{text-align:center}.grp td{background:#f4f4f4;font-weight:700}.tot td{font-weight:700;background:#FFF2CC}' +
+    '.kpi td{width:25%;border:1px solid #bbb;padding:6px;text-align:center}.kpi b{display:block;font-size:15px}' +
+    '.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ok{color:#1F6E43;font-weight:700}' +
+    '.sign{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:36px;text-align:center}.sign div{border-top:1px dotted #333;padding-top:4px}' +
+    '.bar{position:sticky;top:0;background:#fff;padding:6px 0 10px;text-align:right}.bar button{font:inherit;padding:6px 14px;margin-left:6px}' +
+    '@media print{.bar{display:none}body{padding:0}}tr{page-break-inside:avoid}</style></head><body>' +
+    '<div class="bar"><button onclick="window.print()">🖨 พิมพ์ / บันทึก PDF</button><button onclick="window.close()">ปิด</button></div>' +
+    '<div class="head"><div><h1>' + title + '</h1>บจก.คลังไวร์เมชขอนแก่น (KWM)' + (r ? ' · ช่วง ' + esc(r.label) + ' ' + esc(r.from) + ' – ' + esc(r.to) : '') + '</div>' +
+    '<div style="text-align:right">วันที่พิมพ์ ' + th(now) + ' ' + ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2) + '</div></div>' +
+    kpi + '<h2>' + (r ? '1. ' : '') + 'รายการที่ต้องสั่งซื้อ</h2>' + poTable +
+    '<p style="font-size:11px;color:#555">ควรสั่ง = เติมให้ได้ 2 เท่าของขั้นต่ำ (หรือมากกว่า ถ้าใช้ต่อเดือนสูง) · ราคา/ร้าน = จากการรับเข้าครั้งล่าสุด · อะไหล่ที่ยังไม่นับสต๊อกจะไม่อยู่ในรายการนี้</p>' +
+    count + mach +
+    '<div class="sign"><div>ผู้จัดทำ<br><br>วันที่ ......../......../........</div><div>ผู้ตรวจสอบ<br><br>วันที่ ......../......../........</div><div>ผู้อนุมัติ<br><br>วันที่ ......../......../........</div></div>' +
+    '</body></html>';
+  w.document.open(); w.document.write(html); w.document.close();
+}
 function ymd(ms) { var d = new Date(ms); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
 function loadReport(key) {
   var rng = rangeOf(key);
@@ -809,7 +878,7 @@ function loadReport(key) {
     };
     $('moreBody').innerHTML =
       '<div class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div><b>📊 สรุป ' + esc(r.label) + '</b> <span class="mut">' + esc(r.from) + ' – ' + esc(r.to) + '</span></div>' +
-      '<button class="btn sbtn" id="btnSendSum">📨 ส่งเข้า Telegram</button></div>' +
+      '<span><button class="btn alt sbtn" data-print="summary">🖨 พิมพ์ใบสรุป</button> <button class="btn sbtn" id="btnSendSum">📨 ส่งเข้า Telegram</button></span></div>' +
       '<div class="chips">' + chips + '</div>' +
       '<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><span class="mut">กำหนดเอง:</span>' +
       '<input type="date" id="rngFrom" style="width:auto" value="' + (RNG_KEY === 'custom' ? ymd(LAST_RNG.from) : '') + '">' +
