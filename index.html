@@ -60,6 +60,11 @@
   #toast.err { background:var(--r); }
   .empty { text-align:center; color:var(--mut); padding:18px 0; }
   .hide { display:none !important; }
+  #cf { position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:30; display:flex; align-items:center; justify-content:center; padding:14px; }
+  #cf .cfbox { background:#fff; border-radius:14px; padding:14px; width:100%; max-width:460px; max-height:96vh; overflow:auto; text-align:center; }
+  #cf .cfimg { width:100%; max-height:52vh; object-fit:contain; border-radius:10px; background:#EEF0F2; display:block; margin:0 auto 10px; }
+  #cf .cfnoimg { background:#FFF4E5; color:#8A4B00; border-radius:10px; padding:28px 10px; margin-bottom:10px; font-size:17px; font-weight:700; }
+  #cf .cfhead { font-size:13px; color:var(--mut); margin-bottom:8px; }
   img.th { width:44px; height:44px; object-fit:cover; border-radius:8px; flex:none; background:#EEF0F2; }
   .sbtn { padding:6px 10px !important; font-size:14px !important; }
   .mgrid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
@@ -75,6 +80,11 @@
   .w3 label, .w2 label { font-size:11.5px; color:var(--mut); display:block; margin-bottom:2px; }
   .w2 { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px; }
   .wres { font-size:18px; font-weight:700; margin:8px 0; color:var(--g); }
+  .tgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:6px; margin-top:8px; }
+  .tgrid button { border:1.5px solid #CBD2D6; background:#fff; border-radius:10px; padding:8px 4px; font:inherit; font-weight:700; font-size:15px; line-height:1.2; cursor:pointer; }
+  .tgrid button small { display:block; font-weight:400; font-size:12px; color:var(--mut); }
+  .tgrid button:active, .tgrid button.on { background:var(--g); color:#fff; border-color:var(--g); }
+  .tgrid button.on small { color:#E8F3EC; }
   .h-RET { color:#2F5597; font-weight:700; } .h-CXL { color:var(--r); font-weight:700; }
 </style>
 </head>
@@ -111,7 +121,9 @@
       <input id="who" list="dlPeople" placeholder="เลือกหรือพิมพ์ชื่อ">
       <div id="fOut">
         <label class="f">ใช้กับเครื่อง * <span class="mut">(ใช้กับทุกรายการ — ถ้าบางชิ้นใช้คนละเครื่อง ให้ใส่ในรายการนั้นแทน)</span></label>
-        <input id="machine" list="dlMachines" placeholder="เช่น ทอ3, รีด4/1, ทบ 85-9804">
+        <div class="row"><input id="machine" list="dlMachines" placeholder="เช่น ทอ3, รีด4/1, รถ 85-9804" style="flex:1">
+          <button type="button" class="btn alt sbtn" id="btnTruck" style="white-space:nowrap">🚚 รถบรรทุก</button></div>
+        <div id="truckBox" class="hide"><div class="tgrid" id="truckGrid"></div></div>
         <label class="f">วัตถุประสงค์</label>
         <input id="purpose" list="dlPurposes" placeholder="เลือกหรือพิมพ์ เช่น ซ่อม, PM, เปลี่ยนตามรอบ" autocomplete="off">
         <label class="f">เลขงานซ่อม (ถ้ามี)</label>
@@ -176,6 +188,7 @@
 <datalist id="dlMachines"></datalist>
 <datalist id="dlPurposes"></datalist>
 <div id="toast"></div>
+<div id="cf" class="hide"></div>
 
 <script>
 /* ====== ตั้งค่า: วางลิงก์เว็บแอป Apps Script (ลงท้ายด้วย /exec) ระหว่างเครื่องหมาย ' ' ====== */
@@ -243,7 +256,10 @@ function load() {
     D = d; P = {};
     d.parts.forEach(function (p) { P[p.c] = p; });
     $('dlPeople').innerHTML = d.people.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
-    $('dlMachines').innerHTML = d.machines.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
+    var tk = (d.trucks || []).map(function (x) { return 'รถ ' + x.plate; });
+    $('dlMachines').innerHTML = d.machines.concat(tk.filter(function (x) { return d.machines.indexOf(x) < 0; }))
+      .map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
+    renderTrucks();
     $('dlPurposes').innerHTML = d.purposes.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
     $('hdrInfo').textContent = d.parts.length + ' รายการ' + (d.role === 'tech' ? ' · ช่าง' : ' · แอดมิน');
     applyRole();
@@ -281,6 +297,23 @@ function setTab(t) {
   if (t === 'MORE' && !$('moreBody').innerHTML) loadReorder();
 }
 function isAdmin() { return D.role !== 'tech'; }
+/* ---------- 🚚 เลือกรถบรรทุก ---------- */
+function renderTrucks() {
+  var cur = $('machine').value.trim();
+  $('truckGrid').innerHTML = (D.trucks || []).map(function (x) {
+    var v = 'รถ ' + x.plate;
+    return '<button type="button" data-truck="' + esc(v) + '" data-driver="' + esc(x.driver) + '"' + (cur === v ? ' class="on"' : '') + '>' +
+      esc(x.plate) + (x.driver ? '<small>' + esc(x.driver) + '</small>' : '') + '</button>';
+  }).join('') || '<div class="mut">ยังไม่มีรายชื่อรถ — ใส่ในแท็บ ตั้งค่า คอลัมน์ G</div>';
+}
+$('btnTruck').onclick = function () { renderTrucks(); $('truckBox').classList.toggle('hide'); };
+$('truckGrid').onclick = function (e) {
+  var b = e.target.closest('[data-truck]'); if (!b) return;
+  $('machine').value = b.dataset.truck;
+  if (!$('who').value.trim() && b.dataset.driver) $('who').value = b.dataset.driver;
+  $('truckBox').classList.add('hide');
+  toast('🚚 ' + b.dataset.truck + (b.dataset.driver ? ' · ' + b.dataset.driver : ''));
+};
 function showBack() {
   var on = isAdmin() && (mode === 'OUT' || mode === 'IN');
   $('fBack').classList.toggle('hide', !on);
@@ -401,11 +434,12 @@ function addToCart(c) {
   var cart = carts[mode], p = P[c];
   var line = cart.filter(function (l) { return l.c === c; })[0];
   if (mode === 'COUNT') {
-    if (line) { cart.splice(cart.indexOf(line), 1); cart.unshift(line); toast('นับรายการนี้อยู่แล้ว — แก้จำนวนได้เลย'); }
-    else { cart.unshift({ c: c, n: '', loc: p.loc || '' }); toast('เพิ่ม ' + p.n); }
+    if (!$('cf').classList.contains('hide')) { toast('ยืนยันรูปตัวก่อนหน้าก่อน', true); return; }
+    var isNew = !line;
+    if (line) { cart.splice(cart.indexOf(line), 1); cart.unshift(line); }
+    else cart.unshift({ c: c, n: '', loc: p.loc || '' });
     saveCount(); renderCart();
-    var inp = document.querySelector('#cart input[data-n="0"]');
-    if (inp) { inp.focus(); inp.select(); }
+    showConfirm(c, isNew);   // แสดงรูปใหญ่ให้เทียบกับของจริงก่อนนับ
     return;
   }
   if (line && mode === 'OUT' && (line.w || line.m)) { cart.unshift({ c: c, q: 1, p: p.p || '' }); renderCart(); toast('เพิ่ม ' + p.n + ' เป็นรายการใหม่'); return; }
@@ -414,6 +448,44 @@ function addToCart(c) {
   toast('เพิ่ม ' + p.n);
 }
 function saveCount() { store('kwm_count', JSON.stringify(carts.COUNT)); }
+/* ---------- นับสต๊อก: ยืนยันด้วยรูปก่อนนับ ---------- */
+function showConfirm(c, isNew) {
+  var p = P[c], line = carts.COUNT[0];
+  var big = p.img ? p.img.replace('sz=w800', 'sz=w1000') : '';
+  $('cf').innerHTML = '<div class="cfbox">' +
+    '<div class="cfhead">' + (isNew ? 'ตรวจว่าของบนชั้นตรงกับรูปนี้' : 'นับรายการนี้ไปแล้ว' + (line && line.n !== '' ? ' (' + fmt(line.n) + ' ' + esc(p.un) + ')' : '') + ' — ตรวจรูปอีกครั้ง') + '</div>' +
+    (big ? '<img class="cfimg" src="' + esc(big) + '" alt="">'
+         : '<div class="cfnoimg">📷 อะไหล่ตัวนี้ยังไม่มีรูป<br><span style="font-weight:400;font-size:14px">เทียบชื่อและรหัสบนป้ายกับของจริง แล้วถ่ายรูปเก็บไว้ ครั้งหน้าจะขึ้นรูปให้</span></div>') +
+    '<div class="code" style="font-size:17px">' + p.c + '</div>' +
+    '<div style="font-size:21px;font-weight:700;margin:4px 0 2px">' + esc(p.n) + '</div>' +
+    '<div class="mut">' + esc(p.t) + (p.use ? ' · ' + esc(p.use) : '') + (p.loc ? ' · ชั้น ' + esc(p.loc) : '') +
+    ' · ในระบบ ' + fmt(p.b == null ? 0 : p.b) + ' ' + esc(p.un) + '</div>' +
+    '<button class="btn" style="width:100%;margin-top:14px;font-size:18px" data-cfok="1">✅ ใช่ ตัวนี้ — นับเลย</button>' +
+    '<div class="row" style="margin-top:8px">' +
+    '<button class="btn alt" style="flex:1" data-cfno="' + p.c + '" data-new="' + (isNew ? 1 : 0) + '">✖ ไม่ใช่ตัวนี้</button>' +
+    '<button class="btn alt" style="flex:1" data-cfphoto="' + p.c + '">📷 ' + (p.img ? 'เปลี่ยนรูป' : 'ถ่ายรูป') + '</button></div></div>';
+  $('cf').classList.remove('hide');
+}
+function closeConfirm(focus) {
+  $('cf').classList.add('hide'); $('cf').innerHTML = '';
+  if (focus) { var inp = document.querySelector('#cart input[data-n="0"]'); if (inp) { inp.focus(); inp.select(); } }
+}
+$('cf').onclick = function (e) {
+  var t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.cfok) { closeConfirm(true); return; }
+  if (t.dataset.cfno) {
+    var c = t.dataset.cfno;
+    if (t.dataset.new === '1') {
+      var i = carts.COUNT.findIndex(function (l) { return l.c === c; });
+      if (i >= 0) carts.COUNT.splice(i, 1);
+      saveCount(); renderCart();
+    }
+    closeConfirm(false);
+    toast('⚠️ ไม่ตรงกับรูป — เช็กป้าย QR บนชั้นว่าติดถูกตัวไหม แล้วแจ้งแอดมิน', true);
+    return;
+  }
+  if (t.dataset.cfphoto) { var pc = t.dataset.cfphoto; closeConfirm(false); takePhoto(pc); }
+};
 function diffHtml(l) {
   if (l.n === '' || l.n == null) return '<div class="diff mut">ยังไม่ได้ใส่จำนวน</div>';
   var p = P[l.c], d = +(Number(l.n) - (p.b == null ? 0 : p.b)).toFixed(3);
@@ -490,7 +562,8 @@ function weighClick(t) {
 function renderCountLine(l, i) {
   var p = P[l.c];
   return '<div class="line"><div class="row" style="justify-content:space-between;align-items:flex-start">' +
-    '<div><span class="code">' + p.c + '</span> <b>' + esc(p.n) + '</b><div class="mut">' + esc(p.t) + (p.use ? ' · ' + esc(p.use) : '') + '</div></div>' +
+    '<div class="row" style="align-items:flex-start">' + (p.img ? '<img class="th" src="' + esc(p.img) + '" data-cfshow="' + p.c + '" style="width:60px;height:60px">' : '') +
+    '<div><span class="code">' + p.c + '</span> <b>' + esc(p.n) + '</b><div class="mut">' + esc(p.t) + (p.use ? ' · ' + esc(p.use) : '') + '</div></div></div>' +
     '<span><button class="btn alt sbtn" data-weigh="' + i + '">⚖️ ชั่ง</button> <button class="btn alt sbtn" data-photo="' + p.c + '">📷</button> <button class="x" data-del="' + i + '">×</button></span></div>' +
     '<div class="cnt"><div><label>ยอดในระบบ</label><div class="sysbox">' + fmt(p.b == null ? 0 : p.b) + ' <span class="mut" style="font-weight:400">' + esc(p.un) + '</span></div></div>' +
     '<div><label>นับได้จริง *</label><input class="n" type="number" inputmode="decimal" min="0" step="any" data-n="' + i + '" value="' + esc(l.n) + '" placeholder="0"></div></div>' +
@@ -528,6 +601,7 @@ $('cart').onclick = function (e) {
   var t = e.target, cart = carts[mode], i;
   if (mode === 'COUNT' && weighClick(t)) return;
   if (t.dataset.photo) { takePhoto(t.dataset.photo); return; }
+  if (t.dataset.cfshow && P[t.dataset.cfshow].img) { window.open(P[t.dataset.cfshow].img.replace('sz=w800', 'sz=w1600'), '_blank'); return; }
   if (t.dataset.del != null) { cart.splice(+t.dataset.del, 1); if (mode === 'COUNT') saveCount(); renderCart(); }
   else if (t.dataset.split != null) {
     i = +t.dataset.split;
