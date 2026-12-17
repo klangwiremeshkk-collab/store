@@ -5,13 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KWM แจ้งซ่อม</title>
 <meta name="apple-mobile-web-app-title" content="KWM แจ้งซ่อม">
+<meta name="theme-color" content="#123A8C">
+<link rel="manifest" href="repair.webmanifest">
 <link rel="icon" href="942fc0af-c90b-49ce-89d1-bad21b2f8c8a.png">
 <link rel="apple-touch-icon" href="942fc0af-c90b-49ce-89d1-bad21b2f8c8a.png">
-<style>body{font-family:sans-serif;text-align:center;padding:40px 16px;color:#123A8C}a{display:inline-block;margin-top:16px;padding:12px 24px;background:#123A8C;color:#fff;border-radius:10px;text-decoration:none}</style>
+<style>body{font-family:sans-serif;text-align:center;padding:32px 16px;color:#123A8C}img{width:120px}a{display:inline-block;margin-top:16px;padding:12px 24px;background:#123A8C;color:#fff;border-radius:10px;text-decoration:none}.box{text-align:left;max-width:420px;margin:16px auto;background:#EEF3FB;border-radius:12px;padding:12px 16px;line-height:1.6}</style>
 </head>
 <body>
-<p>กำลังเปิดแอปแจ้งซ่อม…</p>
+<div id="add" hidden>
+  <img src="942fc0af-c90b-49ce-89d1-bad21b2f8c8a.png" alt="">
+  <h2>เพิ่มไอคอนแอปแจ้งซ่อมลงหน้าจอโฮม</h2>
+  <div class="box"><b>Android (Chrome)</b><br>กด ⋮ มุมขวาบน → เพิ่มลงในหน้าจอหลัก → เพิ่ม</div>
+  <div class="box"><b>iPhone (Safari)</b><br>กดปุ่มแชร์ (สี่เหลี่ยมมีลูกศรขึ้น) → เพิ่มไปยังหน้าจอโฮม → เพิ่ม</div>
+</div>
+<p id="wait">กำลังเปิดแอป…</p>
 <a id="go" href="https://script.google.com/macros/s/AKfycbwCWmx9SHpPJykDgdvVFxUQqwS_jJQXE1FyMNqZd_eifj384B9Cx7X0FgyKklgBmxHk/exec">เปิดแอป</a>
-<script>setTimeout(function(){ location.href = document.getElementById('go').href; }, 1500);</script>
+<script>
+var go = document.getElementById('go').href;
+if (/[?&]add/.test(location.search)) {
+  document.getElementById('add').hidden = false;
+  document.getElementById('wait').hidden = true;
+  history.replaceState(null, '', location.pathname);
+} else {
+  location.replace(go);
+}
+</script>
 </body>
 </html>
