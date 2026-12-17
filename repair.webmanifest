@@ -1,0 +1,11 @@
+{
+  "name": "KWM แจ้งซ่อม",
+  "short_name": "KWM แจ้งซ่อม",
+  "start_url": "repair.html",
+  "display": "browser",
+  "background_color": "#ffffff",
+  "theme_color": "#123A8C",
+  "icons": [
+    { "src": "942fc0af-c90b-49ce-89d1-bad21b2f8c8a.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
