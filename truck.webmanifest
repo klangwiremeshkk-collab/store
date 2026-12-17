@@ -1,0 +1,11 @@
+{
+  "name": "KWM รถบรรทุก",
+  "short_name": "KWM รถบรรทุก",
+  "start_url": "truck.html",
+  "display": "browser",
+  "background_color": "#ffffff",
+  "theme_color": "#6A2FB8",
+  "icons": [
+    { "src": "70cf14e3-0903-44de-891d-fc18c87bf706.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
